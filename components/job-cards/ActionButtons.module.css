@@ -1,0 +1,89 @@
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  overflow: visible;
+}
+
+.button {
+  position: relative;
+  display: grid;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 31px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.button:hover,
+.button:focus-visible {
+  z-index: 3;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.view { border-color: #D9D3F3; background: #F0EEFA; color: #493C9C; }
+.view:hover,.view:focus-visible { border-color: #BDB4E8; background: #E5E1F7; }
+.download { border-color: #C6E6DC; background: #EAF6F1; color: #11765C; }
+.download:hover,.download:focus-visible { border-color: #9AD3C1; background: #DDF1EA; }
+.status { border-color: #D5D0E9; background: #F1EFF8; color: #5A4C91; }
+.status:hover,.status:focus-visible { border-color: #BEB5DC; background: #E8E4F3; }
+.edit { border-color: #F4D5C4; background: #FDF1E9; color: #AE4A1D; }
+.edit:hover,.edit:focus-visible { border-color: #E9B999; background: #F9E5D8; }
+.delete { border-color: #F2CFCF; background: #FCEEEE; color: #A32D2D; }
+.delete:hover,.delete:focus-visible { border-color: #E5AAAA; background: #F8DEDE; }
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  right: 50%;
+  bottom: calc(100% + 9px);
+  width: max-content;
+  max-width: min(240px, 75vw);
+  padding: 8px 10px;
+  transform: translate(50%, 3px);
+  border-radius: 7px;
+  background: #171133;
+  box-shadow: 0 5px 14px rgb(23 17 51 / 18%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
+  white-space: nowrap;
+}
+
+.tooltip::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -3px) rotate(45deg);
+  background: #171133;
+  content: "";
+}
+
+.button:hover .tooltip,
+.button:focus-visible .tooltip {
+  transform: translate(50%, 0);
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 700px) {
+  .actions { gap: 2px; }
+  .button { width: 24px; height: 25px; flex-basis: 24px; border-radius: 7px; }
+  .button svg { width: 14px; height: 14px; }
+  .tooltip { font-size: 10px; }
+}

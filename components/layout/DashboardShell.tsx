@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Bell, ChevronDown, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Menu, Search, Settings, UserRound, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Menu, Search, Settings, UserRound, UsersRound, X } from "lucide-react";
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 const JOB_SEARCH_EVENT = "victoria:job-card-search";
@@ -55,7 +55,7 @@ export default function DashboardShell({ user, children, dashboardContent }: { u
     >
       <div className="sidebar-head">
         <Link className="erp-brand" href="/dashboard" aria-label="Victoria Apparel Dashboard">
-          <span className="erp-brand-mark"><Image src="/images/logo.png" alt="" width={42} height={42} priority /></span>
+          <span className="erp-brand-mark"><Image src="/images/logo.png" alt="" width={46} height={46} priority /></span>
           <span className="erp-brand-copy"><b>Victoria Apparel</b><small>ERP MANAGEMENT</small></span>
         </Link>
         <button className="icon-button mobile-close" type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button>
@@ -68,6 +68,9 @@ export default function DashboardShell({ user, children, dashboardContent }: { u
         <Link href="/job-cards" title={collapsed ? "Job Cards" : undefined} aria-current={pathname === "/job-cards" ? "page" : undefined} className={`nav-link ${pathname === "/job-cards" ? "active" : ""}`} onClick={() => setMobileOpen(false)}>
           <ClipboardList size={18} strokeWidth={1.8} /><span>Job Cards</span>{pathname === "/job-cards" && <i />}
         </Link>
+        <Link href="/job-card-persons" title={collapsed ? "Job Card Persons" : undefined} aria-current={pathname.startsWith("/job-card-persons") ? "page" : undefined} className={`nav-link ${pathname.startsWith("/job-card-persons") ? "active" : ""}`} onClick={() => setMobileOpen(false)}>
+          <UsersRound size={18} strokeWidth={1.8} /><span>Job Card Persons</span>{pathname.startsWith("/job-card-persons") && <i />}
+        </Link>
       </nav>
       <div className="sidebar-bottom">
         <div className="sidebar-user"><span className="avatar avatar-small">{initials(user.name)}</span><span className="sidebar-user-copy"><b>{user.name}</b><small>Administrator</small></span></div>
@@ -78,7 +81,7 @@ export default function DashboardShell({ user, children, dashboardContent }: { u
       <header className="erp-topbar">
         <div className="topbar-left">
           <button className="icon-button mobile-menu" type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><b>{pathname === "/dashboard" ? "Dashboard" : "Job Cards"}</b></div>
+          <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><b>{pathname === "/dashboard" ? "Dashboard" : pathname.startsWith("/job-card-persons") ? "Job Card Persons" : "Job Cards"}</b></div>
         </div>
         <div className="topbar-actions">
           <label className="top-search"><Search size={16} /><input aria-label="Search job cards" placeholder="Search job cards" value={search} onChange={(event) => updateSearch(event.target.value)} /></label>
