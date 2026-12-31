@@ -9,6 +9,14 @@ import ActionButtons from "./ActionButtons";
 
 const JOB_SEARCH_EVENT = "victoria:job-card-search";
 const presses = ["Solna", "Rota", "GTO", "GTO-52"] as const;
+const issuerCompanies = [
+  { code: "VA", name: "Victoria Apparel" },
+  { code: "RP", name: "Rohan Printers" },
+  { code: "HM", name: "H & M" },
+  { code: "DA", name: "Daynamites" },
+  { code: "CP", name: "Castle Printers" },
+] as const;
+type IssuerCompanyCode = (typeof issuerCompanies)[number]["code"];
 const statuses = ["Pending", "In Progress", "Completed", "On Hold"] as const;
 type Press = (typeof presses)[number] | "";
 type CardStatus = (typeof statuses)[number];
@@ -18,13 +26,17 @@ type CardInfo = {
   jobCardPerson: string;
   jobCardPersonStatus?: "active" | "inactive" | null;
   companyName: string;
+  issuerCompanyName: string;
+  issuerCompanyCode: IssuerCompanyCode;
   cardDate: string;
   paper: string;
   gsm: string;
   cardSize: string;
   tagQuantity: number;
+  labelQuantity: number;
   sheetQuantity: number;
   cuttingSize: string;
+  cuttingSizeQuantity: number;
   lamination: string;
   machineMan: string;
   press: Press;
@@ -35,6 +47,7 @@ type CardInfo = {
   pasting: boolean;
   die: boolean;
   dieCutting: boolean;
+  paperCutting: boolean;
   eyelet: boolean;
   cord: boolean;
   foil: boolean;
@@ -44,11 +57,13 @@ type CardInfo = {
   dcQuantity: number;
   invoiceNumber: string;
   invoiceQuantity: number;
+  poNumber: string;
+  poQuantity: number | null;
   remarks: string;
 };
-type CardForm = Omit<CardInfo, "id">;
-type JobCardListItem = Pick<CardInfo, "id" | "jobCardPerson" | "companyName" | "cardDate" | "status" | "dcNumber" | "invoiceNumber">;
-type SortKey = "id" | "jobCardPerson" | "companyName" | "cardDate" | "paper" | "gsm" | "cardSize" | "tagQuantity" | "sheetQuantity" | "cuttingSize" | "lamination" | "press" | "color" | "status" | "dcNumber" | "dcQuantity" | "invoiceNumber" | "invoiceQuantity";
+type CardForm = Omit<CardInfo, "id" | "issuerCompanyCode"> & { issuerCompanyCode: IssuerCompanyCode | "" };
+type JobCardListItem = Pick<CardInfo, "id" | "jobCardPerson" | "companyName" | "issuerCompanyName" | "issuerCompanyCode" | "cardDate" | "status" | "dcNumber" | "invoiceNumber" | "poNumber" | "poQuantity">;
+type SortKey = "id" | "jobCardPerson" | "companyName" | "issuerCompanyName" | "cardDate" | "paper" | "gsm" | "cardSize" | "tagQuantity" | "sheetQuantity" | "cuttingSize" | "lamination" | "press" | "color" | "status" | "dcNumber" | "dcQuantity" | "invoiceNumber" | "invoiceQuantity" | "poNumber" | "poQuantity";
 
 const operations = [
   { key: "varnish", label: "Varnish" },
@@ -57,6 +72,7 @@ const operations = [
   { key: "pasting", label: "Pasting" },
   { key: "die", label: "Die" },
   { key: "dieCutting", label: "Die Cutting" },
+  { key: "paperCutting", label: "Paper Cutting" },
   { key: "eyelet", label: "Eyelet" },
   { key: "cord", label: "Cord" },
   { key: "foil", label: "Foil" },
@@ -68,7 +84,7 @@ function karachiDateValue(date = new Date()) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-const emptyForm: CardForm = { jobCardPersonId: null, jobCardPerson: "", companyName: "", cardDate: "", paper: "", gsm: "", cardSize: "", tagQuantity: 0, sheetQuantity: 1, cuttingSize: "", lamination: "", machineMan: "", press: "", color: "", varnish: false, screenPrinting: false, uv: false, pasting: false, die: false, dieCutting: false, eyelet: false, cord: false, foil: false, emboss: false, status: "Pending", dcNumber: "", dcQuantity: 0, invoiceNumber: "", invoiceQuantity: 0, remarks: "" };
+const emptyForm: CardForm = { jobCardPersonId: null, jobCardPerson: "", companyName: "", issuerCompanyName: "", issuerCompanyCode: "", cardDate: "", paper: "", gsm: "", cardSize: "", tagQuantity: 0, labelQuantity: 0, sheetQuantity: 1, cuttingSize: "", cuttingSizeQuantity: 0, lamination: "", machineMan: "", press: "", color: "", varnish: false, screenPrinting: false, uv: false, pasting: false, die: false, dieCutting: false, paperCutting: false, eyelet: false, cord: false, foil: false, emboss: false, status: "Pending", dcNumber: "", dcQuantity: 0, invoiceNumber: "", invoiceQuantity: 0, poNumber: "", poQuantity: null, remarks: "" };
 const formatQuantity = (value: number) => new Intl.NumberFormat("en").format(value);
 const formatCardDate = (value: string) => {
   const [year, month, day] = value.split("-");
@@ -136,75 +152,65 @@ function printableText(value: string) {
 }
 
 function jobCardMarkup(card: CardInfo, dateText: (value: string) => string) {
-  const text = (value: string | number) => printableText(String(value || "—"));
-  const field = (label: string, value: string | number, wide = false) => `<div class="doc-field${wide ? " doc-field-wide" : ""}"><span>${printableText(label)}</span><b>${text(value)}</b></div>`;
-  const press = (name: Exclude<Press, "">) => `<span class="doc-option"><i class="doc-check ${card.press === name ? "checked" : ""}"></i>${name}</span>`;
-  const finish = (operation: typeof operations[number]) => `<div class="doc-finish-row"><strong>${printableText(operation.label)}</strong><span><i class="doc-check ${card[operation.key] ? "checked" : ""}"></i>Yes</span><span><i class="doc-check ${card[operation.key] ? "" : "checked"}"></i>No</span></div>`;
+  const text = (value: string | number | null) => printableText(value === null || value === "" ? "\u2014" : String(value));
+  const field = (label: string, value: string | number | null) => `<div class="doc-field"><span>${printableText(label)}</span><b>${text(value)}</b></div>`;
+  const press = (name: Exclude<Press, "">) => `<div class="doc-press-option${card.press === name ? " selected" : ""}">${card.press === name ? `<i class="doc-press-check">&#10003;</i>` : ""}<span>${name}</span></div>`;
+  const finish = (operation: typeof operations[number]) => `<div class="doc-finish-row${card[operation.key] ? " is-selected" : ""}"><strong>${printableText(operation.label)}</strong><span><i class="doc-check${card[operation.key] ? " checked" : ""}"></i>Yes</span><span><i class="doc-check${!card[operation.key] ? " checked" : ""}"></i>No</span></div>`;
   const finishing = (keys: string[]) => keys.map((key) => finish(operations.find((operation) => operation.key === key)!)).join("");
   return `<article class="jc-document">
-    <div class="doc-color-rule"><i></i><i></i><i></i></div>
-    <header class="doc-header"><img class="doc-logo" src="/images/logo.png" alt="Victoria Apparel VA logo"><div class="doc-brand"><strong>VICTORIA APPAREL</strong><small>TAGS · CARDS · PRINTING</small></div><span class="doc-badge">JOB CARD<small>${printableText(card.status)}</small></span></header>
-    <div class="doc-divider"></div>
-    <div class="doc-meta">${field("Job No.", card.id)}${field("Date", dateText(card.cardDate))}${field("Client", card.companyName)}${field("Job Card Person", card.jobCardPerson)}</div>
-    <section class="doc-section"><h2>MATERIAL &amp; SIZE</h2><div class="doc-grid">${field("Card / Paper", card.paper, true)}${field("GSM", card.gsm)}${field("Card Size", card.cardSize)}${field("Tag / Sheet Quantity", `${formatQuantity(card.tagQuantity)} / ${formatQuantity(card.sheetQuantity)}`)}${field("Cutting Size", card.cuttingSize)}</div></section>
-    <section class="doc-section"><h2>PRINTING</h2><div class="doc-grid doc-print-grid"><div class="doc-field doc-press"><span>Press Type</span><div>${press("Solna")}${press("Rota")}${press("GTO")}${press("GTO-52")}</div></div>${field("Color", card.color)}${field("Lamination", card.lamination)}${field("Machine Man", card.machineMan)}</div></section>
-    <section class="doc-section"><h2>FINISHING</h2><div class="doc-finishing"><div>${finishing(["varnish", "screenPrinting", "uv", "eyelet", "foil"])}</div><div>${finishing(["pasting", "die", "dieCutting", "cord", "emboss"])}</div></div></section>
-    <div class="doc-accounts"><div><span>DC Number</span><b>${text(card.dcNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.dcQuantity))}</b></div><div><span>Invoice Number</span><b>${text(card.invoiceNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.invoiceQuantity))}</b></div></div>
-    <section class="doc-remarks"><strong>Remarks</strong><p>${printableText(card.remarks || "")}</p></section>
+    <header class="doc-header">
+      <div class="doc-brand"><img class="doc-logo" src="/images/logo.png" alt=""><strong>${text(card.issuerCompanyName)} (${text(card.issuerCompanyCode)})</strong><small>TAGS&nbsp;&middot;&nbsp;CARDS&nbsp;&middot;&nbsp;PRINTING</small><div class="doc-badge"><strong>JOB CARD</strong><span>${printableText(card.status)}</span></div></div>
+      <aside class="doc-dispatch"><h2>DISPATCH &amp; BILLING</h2><div class="doc-dispatch-row"><strong>DC Number</strong><b>${text(card.dcNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.dcQuantity))}</b></div><div class="doc-dispatch-row"><strong>Invoice Number</strong><b>${text(card.invoiceNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.invoiceQuantity))}</b></div><div class="doc-dispatch-row"><strong>PO Number</strong><b>${text(card.poNumber)}</b><span>Qty</span><b>${text(card.poQuantity === null ? null : formatQuantity(card.poQuantity))}</b></div><div class="doc-dispatch-remarks"><strong>Remarks</strong><i></i><i></i></div></aside>
+    </header>
+    <section class="doc-section"><h2>DETAILS</h2><div class="doc-two-col">${field("Job No.", card.id)}${field("Date", dateText(card.cardDate))}${field("Client", card.companyName)}${field("Job Card Person", card.jobCardPerson)}</div></section>
+    <section class="doc-section"><h2>MATERIAL &amp; SIZE</h2><div class="doc-two-col">${field("Card / Paper", card.paper)}${field("GSM", card.gsm)}${field("Card Size", card.cardSize)}${field("Tag Quantity", formatQuantity(card.tagQuantity))}${field("Label Quantity", formatQuantity(card.labelQuantity))}${field("Sheet Quantity", formatQuantity(card.sheetQuantity))}${field("Cutting Size", card.cuttingSize)}${field("Cutting Size Quantity", formatQuantity(card.cuttingSizeQuantity))}</div></section>
+    <section class="doc-section"><h2>PRINTING</h2><div class="doc-press-options">${press("Solna")}${press("Rota")}${press("GTO")}${press("GTO-52")}</div><div class="doc-two-col doc-print-fields">${field("Color", card.color)}${field("Lamination", card.lamination)}${field("Machine Man", card.machineMan)}<span></span></div></section>
+    <section class="doc-section"><h2>FINISHING</h2><div class="doc-finishing"><div>${finishing(["varnish", "screenPrinting", "uv", "eyelet", "foil", "paperCutting"])}</div><div>${finishing(["pasting", "die", "dieCutting", "cord", "emboss"])}</div></div></section>
+    <section class="doc-remarks"><h2>REMARKS</h2><p>${printableText(card.remarks || "\u2014")}</p></section>
     <footer class="doc-signatures"><div><i></i><b>Prepared By</b></div><div><i></i><b>Checked By</b></div><div><i></i><b>Approved By</b></div></footer>
   </article>`;
 }
-
 const jobCardDocumentStyles = `*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:#fff}
-.jc-document{position:relative;display:flex;flex-direction:column;width:210mm;height:297mm;padding:9mm 11mm 8mm;background:#fff;color:#211b45;overflow:hidden;page-break-after:always;break-after:page;font-family:Arial,Helvetica,sans-serif}
+html,body{margin:0;padding:0;background:#fffdf9}
+.jc-document{position:relative;display:flex;flex-direction:column;width:210mm;height:297mm;padding:9mm 9mm 8mm;background:#fffdf9;color:#302328;overflow:hidden;page-break-after:always;break-after:page;font-family:Arial,Helvetica,sans-serif}
+.jc-document:before{position:absolute;z-index:0;inset:4mm;border:.6mm solid #702234;content:"";pointer-events:none}
+.jc-document>*{position:relative;z-index:1}
 .jc-document:last-child{page-break-after:auto;break-after:auto}
-.doc-color-rule{position:absolute;top:0;left:0;right:0;height:3.5mm;display:flex}
-.doc-color-rule i:nth-child(1){width:62.3%;background:#d75c2c}
-.doc-color-rule i:nth-child(2){width:25%;background:#d9947f}
-.doc-color-rule i:nth-child(3){flex:1;background:#211846}
-.doc-header{height:24mm;min-height:24mm;display:flex;align-items:center;gap:5mm;padding-top:2mm}
-.doc-logo{width:25mm;height:22mm;object-fit:contain;object-position:center;flex:none}
-.doc-brand{display:flex;flex:1;flex-direction:column;gap:1.3mm;min-width:0}
-.doc-brand strong{font-size:9mm;line-height:1;letter-spacing:.15mm;font-weight:750;white-space:nowrap}
-.doc-brand small{color:#c64c25;font-size:3.6mm;font-weight:700;letter-spacing:.9mm}
-.doc-badge{display:flex;flex-direction:column;align-items:center;gap:1mm;padding:3mm 5mm;border-radius:3mm;background:#bd481e;color:white;font-size:5.5mm;font-weight:750;letter-spacing:.5mm;white-space:nowrap}
-.doc-badge small{font-size:2.8mm;font-weight:600;letter-spacing:.2mm}
-.doc-divider{height:1mm;min-height:1mm;margin:1mm 0 4mm;background:#211846}
-.doc-meta,.doc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6mm}
-.doc-meta{row-gap:3mm;margin-bottom:1mm}
-.doc-field{min-width:0;min-height:8mm;display:flex;flex-direction:column;justify-content:flex-end;gap:1mm;padding:0 0 1mm;border-bottom:.35mm solid #aaa6bb}
-.doc-meta .doc-field{min-height:8mm}
-.doc-field-wide{grid-column:1/-1}
-.doc-field span{font-size:3.7mm;font-weight:650}
-.doc-field b{min-height:4mm;color:#282244;font-size:3.9mm;font-weight:500;overflow-wrap:anywhere}
-.doc-section{margin-top:2.5mm}
-.doc-section h2{height:7.5mm;min-height:7.5mm;display:flex;align-items:center;margin:0 0 2mm;padding:0 3.5mm;border-radius:2mm;background:#211846;color:#fff;font-size:4mm;letter-spacing:.9mm}
-.doc-grid{row-gap:1.5mm}
-.doc-print-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:4mm}
-.doc-press{grid-column:1/-1;min-height:10mm;flex-direction:row;align-items:center;justify-content:space-between}
-.doc-press>span{font-weight:650}
-.doc-press>div{display:flex;align-items:center;justify-content:space-between;gap:7mm}
-.doc-option,.doc-finish-row>span{display:inline-flex;align-items:center;gap:1.5mm;font-size:3.7mm;white-space:nowrap}
-.doc-check{width:4.6mm;height:4.6mm;display:inline-flex;align-items:center;justify-content:center;border:.4mm solid #211846;border-radius:1mm;flex:none}
-.doc-check.checked:after{content:'✓';font-size:4mm;font-weight:700;line-height:1}
-.doc-finishing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6mm}
-.doc-finish-row{min-height:7.2mm;display:grid;grid-template-columns:minmax(0,1fr) 11mm 11mm;align-items:center;column-gap:2mm;border-bottom:.3mm solid #dad7e1;font-size:3.6mm}
-.doc-finish-row strong{font-weight:600}
-.doc-finish-row>span{justify-content:flex-start;gap:1mm}
-.doc-accounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6mm;margin-top:3mm}
-.doc-accounts>div{min-width:0;min-height:9mm;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:1.5mm;border-bottom:.35mm solid #aaa6bb;font-size:3.3mm}
-.doc-accounts span{font-weight:650;white-space:nowrap}
-.doc-accounts b{min-width:0;margin-right:1mm;font-weight:500;overflow-wrap:anywhere}
-.doc-remarks{height:27mm;min-height:27mm;flex:none;margin-top:3mm;padding:3mm;border:.4mm solid #aaa6bb;border-radius:2.5mm;font-size:3.8mm}
-.doc-remarks p{margin:2mm 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
-.doc-signatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8mm;margin-top:auto;padding-top:6mm;break-inside:avoid;page-break-inside:avoid;text-align:center}
-.doc-signatures>div{display:flex;flex-direction:column;gap:1.5mm}
-.doc-signatures i{height:7mm;border-bottom:.4mm solid #211846}
-.doc-signatures b{font-size:3.8mm;font-weight:600}
+.doc-header{display:grid;grid-template-columns:1.2fr .92fr;gap:5mm;min-height:56mm;align-items:stretch}
+.doc-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:1mm;text-align:center}
+.doc-logo{width:25mm;height:17mm;object-fit:contain;object-position:center;flex:none}
+.doc-brand>strong{margin-top:1mm;color:#702234;font-family:Georgia,"Times New Roman",serif;font-size:7.8mm;line-height:1.05;letter-spacing:.45mm;font-weight:700;white-space:nowrap}
+.doc-brand>small{margin-top:1mm;color:#94743a;font-size:3mm;line-height:1.2;letter-spacing:1.15mm;font-weight:700;white-space:nowrap}
+.doc-badge{display:flex;flex-direction:column;align-items:center;gap:1mm;margin-top:3mm;color:#702234;text-align:center}
+.doc-badge strong{min-width:43mm;padding:2mm 6mm;background:#702234;color:#fffdf9;font-family:Georgia,"Times New Roman",serif;font-size:4.6mm;line-height:1.1;letter-spacing:1mm}
+.doc-badge span{font-size:3.8mm;font-weight:700}
+.doc-dispatch{display:flex;flex-direction:column;min-width:0;border:.55mm solid #702234;background:#fff}
+.doc-dispatch h2{margin:0;padding:2mm 1mm;background:#702234;color:#fff;font-size:3.6mm;line-height:1.25;letter-spacing:1mm;text-align:center}
+.doc-dispatch-row{min-height:10mm;display:grid;grid-template-columns:1.35fr minmax(0,1fr) 9mm 13mm;align-items:center;border-bottom:.25mm solid #b99a5a;color:#702234;font-size:3.45mm}
+.doc-dispatch-row>*{min-width:0;padding:1.3mm 1.5mm}
+.doc-dispatch-row strong{font-weight:700}.doc-dispatch-row b{text-align:right;overflow-wrap:anywhere}.doc-dispatch-row span{height:100%;display:flex;align-items:center;border-left:.25mm solid #b99a5a;font-weight:700}.doc-dispatch-remarks{flex:1;min-height:17mm;display:flex;flex-direction:column;gap:5mm;padding:1.6mm 2mm;color:#702234;font-size:3.45mm}.doc-dispatch-remarks i{height:2mm;border-bottom:.25mm solid #bcb6ae}
+.doc-section{margin-top:4mm;break-inside:avoid;page-break-inside:avoid}
+.doc-section h2{display:flex;align-items:center;gap:3mm;margin:0 0 1.8mm;color:#702234;font-family:Georgia,"Times New Roman",serif;font-size:4.3mm;line-height:1.2;letter-spacing:1mm;text-align:center;white-space:nowrap}
+.doc-section h2:before,.doc-section h2:after{height:0;flex:1;border-top:.3mm solid #b99a5a;content:""}
+.doc-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:9mm;row-gap:.5mm}
+.doc-field{min-width:0;min-height:8.7mm;display:grid;grid-template-columns:max-content minmax(2mm,1fr) minmax(0,auto);align-items:center;column-gap:1.2mm;padding:.3mm 0;border-bottom:.25mm solid #ddcfb4;font-size:3.65mm;line-height:1.2}
+.doc-field:after{grid-column:2;grid-row:1;border-bottom:.2mm dotted #c8b994;content:""}
+.doc-field span{grid-column:1;grid-row:1;color:#65545a;font-size:3.55mm;white-space:nowrap}
+.doc-field b{grid-column:3;grid-row:1;color:#302328;font-size:3.7mm;font-weight:700;text-align:right;overflow-wrap:anywhere}
+.doc-press-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2.5mm;margin:1.5mm 0 2.3mm}
+.doc-press-option{min-height:10mm;display:flex;align-items:center;justify-content:center;gap:1mm;border:.25mm solid #cdbb91;color:#69565a;font-size:3.8mm;font-weight:700;text-align:center}
+.doc-press-option.selected{border-color:#702234;background:#702234;color:#fff;font-weight:700}
+.doc-press-check{font-style:normal;font-size:3.7mm;line-height:1}
+.doc-print-fields{row-gap:.3mm}
+.doc-finishing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4mm}
+.doc-finish-row{min-height:8.3mm;display:grid;grid-template-columns:minmax(0,1fr) 15mm 15mm;align-items:center;column-gap:.7mm;padding:0 1mm;border-bottom:.25mm solid #ddcfb4;color:#65545a;font-size:3.45mm;line-height:1.2}
+.doc-finish-row strong{font-size:3.6mm;font-weight:500}.doc-finish-row>span{display:flex;align-items:center;gap:1mm;white-space:nowrap}.doc-check{width:4.4mm;height:4.4mm;display:inline-flex;align-items:center;justify-content:center;border:.28mm solid #702234;flex:none}.doc-check.checked{background:#702234}.doc-check.checked:after{content:"\\2713";color:#fff;font-size:3.3mm;font-weight:700;line-height:1}.doc-finish-row.is-selected{padding-right:1mm;padding-left:1mm;background:#702234;color:#fff}.doc-finish-row.is-selected .doc-check{border-color:#fff;background:#fff}.doc-finish-row.is-selected .doc-check.checked:after{color:#702234}
+.doc-remarks{min-height:22mm;flex:none;margin-top:4mm;padding:2.8mm 3mm;border:.3mm solid #b99a5a;background:#faf4e4;break-inside:avoid;page-break-inside:avoid}
+.doc-remarks h2{margin:0;color:#94743a;font-size:3.3mm;line-height:1.2;letter-spacing:.8mm}.doc-remarks p{margin:2.5mm 0 0;color:#302328;font-family:Georgia,"Times New Roman",serif;font-size:4.8mm;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
+.doc-signatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8mm;margin-top:auto;padding-top:9mm;break-inside:avoid;page-break-inside:avoid;text-align:center}.doc-signatures>div{display:flex;flex-direction:column;gap:1.4mm}.doc-signatures i{height:7mm;border-bottom:.35mm solid #302328}.doc-signatures b{color:#302328;font-size:3.5mm;font-weight:700}
 @page{size:A4 portrait;margin:0}
-@media print{html,body{width:210mm;height:auto;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.jc-document{margin:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}}`;
-
+@media print{html,body{width:210mm;height:auto;margin:0;padding:0;background:#fffdf9;-webkit-print-color-adjust:exact;print-color-adjust:exact}.jc-document{margin:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}}
+`;
 function printCards(cards: CardInfo[], title: string) {
   const dateText = formatCardDate;
   const cardsMarkup = cards.map((card) => jobCardMarkup(card, dateText)).join("");
@@ -227,9 +233,9 @@ type JobCardModalMode = "create" | "edit" | "view";
 type FieldOptions = { wide?: boolean; value?: string | number | boolean | null; errorKey?: string };
 
 const apiFieldNames: Record<string, string> = {
-  job_card_person_id: "jobCardPersonId", card_date: "cardDate", company_name: "companyName",
-  card_size: "cardSize", tag_quantity: "tagQuantity", sheet_quantity: "sheetQuantity",
-  cutting_size: "cuttingSize", machine_man: "machineMan", dc_number: "dcNumber",
+  job_card_person_id: "jobCardPersonId", card_date: "cardDate", company_name: "companyName", issuer_company_code: "issuerCompanyCode",
+  card_size: "cardSize", tag_quantity: "tagQuantity", label_quantity: "labelQuantity", sheet_quantity: "sheetQuantity",
+  cutting_size: "cuttingSize", cutting_size_quantity: "cuttingSizeQuantity", paper_cutting: "paperCutting", machine_man: "machineMan", dc_number: "dcNumber",
   dc_quantity: "dcQuantity", invoice_number: "invoiceNumber", invoice_quantity: "invoiceQuantity",
 };
 
@@ -293,11 +299,14 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
     if (isView || loading) return;
     const next: Record<string, string> = {};
     if (!form.jobCardPersonId) next.jobCardPersonId = "Select an active Job Card Person.";
+    if (!form.issuerCompanyCode) next.issuerCompanyCode = "Select a Job Card company.";
     if (!form.cardDate) next.cardDate = "Choose the job card date.";
     if (!form.paper.trim()) next.paper = "Enter the card or paper type.";
     if (!form.cardSize.trim()) next.cardSize = "Enter the finished card size.";
     if (!Number.isFinite(form.tagQuantity) || form.tagQuantity < 0) next.tagQuantity = "Enter a valid tag quantity.";
+    if (!Number.isFinite(form.labelQuantity) || form.labelQuantity < 0) next.labelQuantity = "Enter a valid label quantity.";
     if (!Number.isFinite(form.sheetQuantity) || form.sheetQuantity < 1) next.sheetQuantity = "Enter a sheet quantity of at least 1.";
+    if (!Number.isFinite(form.cuttingSizeQuantity) || form.cuttingSizeQuantity < 0) next.cuttingSizeQuantity = "Enter a valid cutting size quantity.";
     setErrors(next);
     if (Object.keys(next).length) return;
     setLoading(true);
@@ -346,7 +355,8 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
           {errors.form && <p className="jc-card-form-error" role="alert">{errors.form}</p>}
           {section(1, "Job details", <>
             {field("Job Card Person *", "jobCardPerson", <select className="jc-card-input" required value={form.jobCardPersonId ?? ""} onChange={(event) => { const person = people.find((option) => String(option.id) === event.target.value); change("jobCardPersonId", person?.id ?? null); change("jobCardPerson", person?.name ?? ""); }} aria-label="Job Card Person" aria-invalid={!!errors.jobCardPersonId}><option value="">Select person</option>{people.map((person) => <option key={person.id} value={person.id} disabled={person.status !== "active" && person.id !== form.jobCardPersonId}>{person.name}{person.status === "inactive" ? " (Inactive)" : ""}</option>)}</select>, { value: form.jobCardPerson, errorKey: "jobCardPersonId" })}
-            {field("Company Name", "companyName", <input className="jc-card-input" value={form.companyName} onChange={(event) => change("companyName", event.target.value)} aria-label="Company Name" placeholder="Company name"/>)}
+            {field("Company *", "issuerCompanyCode", mode === "create" ? <select className="jc-card-input" required value={form.issuerCompanyCode} onChange={(event) => { const company = issuerCompanies.find((option) => option.code === event.target.value); change("issuerCompanyCode", company?.code ?? ""); change("issuerCompanyName", company?.name ?? ""); }} aria-label="Job Card company" aria-invalid={!!errors.issuerCompanyCode}><option value="">Select company</option>{issuerCompanies.map((company) => <option key={company.code} value={company.code}>{company.name} ({company.code})</option>)}</select> : <input className="jc-card-input" value={`${form.issuerCompanyName} (${form.issuerCompanyCode})`} readOnly aria-label="Job Card company"/>, { value: form.issuerCompanyName ? `${form.issuerCompanyName} (${form.issuerCompanyCode})` : "" })}
+            {field("Client Company", "companyName", <input className="jc-card-input" value={form.companyName} onChange={(event) => change("companyName", event.target.value)} aria-label="Client Company" placeholder="Client company name"/>)}
             {field("Job Card Date", "cardDate", <input className="jc-card-input" type="date" value={form.cardDate} onChange={(event) => change("cardDate", event.target.value)} aria-label="Job Card Date" aria-invalid={!!errors.cardDate}/>, { value: isView ? formatCardDate(form.cardDate) : form.cardDate })}
             {field("Status", "status", <select className="jc-card-input" value={form.status} onChange={(event) => change("status", event.target.value as CardStatus)} aria-label="Status">{statuses.map((status) => <option key={status}>{status}</option>)}</select>)}
           </>)}
@@ -355,8 +365,10 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
             {field("GSM", "gsm", <input className="jc-card-input" inputMode="numeric" value={form.gsm} onChange={(event) => change("gsm", event.target.value)} aria-label="GSM" placeholder="Paper weight"/>)}
             {field("Card Size", "cardSize", <input className="jc-card-input" value={form.cardSize} onChange={(event) => change("cardSize", event.target.value)} aria-label="Card Size" placeholder={"e.g. 2.3 \u00D7 3.6 in"} aria-invalid={!!errors.cardSize}/>, { value: form.cardSize })}
             {field("Tag Qty", "tagQuantity", <input className="jc-card-input" type="number" min="0" value={form.tagQuantity} onChange={(event) => change("tagQuantity", Number(event.target.value))} aria-label="Tag Qty" aria-invalid={!!errors.tagQuantity}/>)}
+            {field("Label Quantity", "labelQuantity", <input className="jc-card-input" type="number" min="0" value={form.labelQuantity} onChange={(event) => change("labelQuantity", Number(event.target.value))} aria-label="Label Quantity" aria-invalid={!!errors.labelQuantity}/>)}
             {field("Sheet Qty", "sheetQuantity", <input className="jc-card-input" type="number" min="1" value={form.sheetQuantity} onChange={(event) => change("sheetQuantity", Number(event.target.value))} aria-label="Sheet Qty" aria-invalid={!!errors.sheetQuantity}/>)}
             {field("Cutting Size", "cuttingSize", <input className="jc-card-input" value={form.cuttingSize} onChange={(event) => change("cuttingSize", event.target.value)} aria-label="Cutting Size" placeholder="Cut sheet size"/>, { wide: true })}
+            {field("Cutting Size Quantity", "cuttingSizeQuantity", <input className="jc-card-input" type="number" min="0" value={form.cuttingSizeQuantity} onChange={(event) => change("cuttingSizeQuantity", Number(event.target.value))} aria-label="Cutting Size Quantity" aria-invalid={!!errors.cuttingSizeQuantity}/>)}
           </>)}
           {section(3, "Printing", <>
             {field("Press Type", "press", <div className="jc-press-options" role="radiogroup" aria-label="Press Type">{presses.map((press) => <label className="jc-press-option" key={press}><input type="radio" name="job-card-press" value={press} checked={form.press === press} onChange={() => change("press", press)}/><span>{press}</span></label>)}</div>, { wide: true, value: form.press })}
@@ -367,11 +379,14 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
           {section(4, "Finishing", <div className="jc-operation-grid jc-card-field-wide">
             {operations.filter((operation) => !isView || form[operation.key]).map((operation) => isView ? <div className="jc-operation-tile selected jc-operation-readonly" key={operation.key}><span className="jc-operation-mark" aria-hidden="true">{"\u2713"}</span><span>{operation.label}</span></div> : <label className={`jc-operation-tile${form[operation.key] ? " selected" : ""}`} key={operation.key}><input type="checkbox" checked={form[operation.key]} onChange={(event) => change(operation.key, event.target.checked)}/><span className="jc-operation-mark" aria-hidden="true">{form[operation.key] ? "\u2713" : ""}</span><span>{operation.label}</span></label>)}
             {isView && !operations.some((operation) => form[operation.key]) && <div className="jc-card-readonly">{"\u2014"}</div>}
-          </div>)}          {section(5, "Delivery & invoice", <>
+          </div>)}
+          {section(5, "Delivery & invoice", <>
             {field("DC Number", "dcNumber", <input className="jc-card-input" value={form.dcNumber} onChange={(event) => change("dcNumber", event.target.value)} aria-label="DC Number" placeholder="Challan number"/>)}
             {field("DC Qty", "dcQuantity", <input className="jc-card-input" type="number" min="0" value={form.dcQuantity} onChange={(event) => change("dcQuantity", Number(event.target.value))} aria-label="DC Qty"/>)}
             {field("Invoice Number", "invoiceNumber", <input className="jc-card-input" value={form.invoiceNumber} onChange={(event) => change("invoiceNumber", event.target.value)} aria-label="Invoice Number" placeholder="Invoice number"/>)}
             {field("Invoice Qty", "invoiceQuantity", <input className="jc-card-input" type="number" min="0" value={form.invoiceQuantity} onChange={(event) => change("invoiceQuantity", Number(event.target.value))} aria-label="Invoice Qty"/>)}
+            {field("PO Number", "poNumber", <input className="jc-card-input" value={form.poNumber} onChange={(event) => change("poNumber", event.target.value)} aria-label="PO Number" placeholder="Purchase order number"/>)}
+            {field("PO Quantity", "poQuantity", <input className="jc-card-input" type="number" min="0" step="1" value={form.poQuantity ?? ""} onChange={(event) => change("poQuantity", event.target.value === "" ? null : Number(event.target.value))} aria-label="PO Quantity"/>)}
             {field("Remarks", "remarks", <textarea className="jc-card-input jc-card-textarea" rows={3} maxLength={5000} value={form.remarks} onChange={(event) => change("remarks", event.target.value)} aria-label="Remarks" placeholder="Add job instructions or notes"/>, { wide: true })}
           </>)}
         </div>
@@ -512,9 +527,11 @@ export default function JobCardsPage() {
   }
   async function saveCard(value: CardForm, recordId?: string) {
     const path = recordId ? `/job-cards/${encodeURIComponent(recordId)}` : "/job-cards";
-    const payload = JSON.stringify(value);
-    await jobCardRequest<{ data: CardInfo }>(path, { method: recordId ? "PUT" : "POST", body: payload });
-    toast({ kind: "success", title: recordId ? "Job Card updated" : "Job Card created", message: recordId ? `${recordId} was updated successfully.` : "The new Job Card was saved successfully." });
+    const payload = JSON.stringify(recordId
+      ? { ...value, issuerCompanyName: undefined, issuerCompanyCode: undefined }
+      : { ...value, issuerCompanyName: undefined });
+    const result = await jobCardRequest<{ data: CardInfo }>(path, { method: recordId ? "PUT" : "POST", body: payload });
+    toast({ kind: "success", title: recordId ? "Job Card updated" : "Job Card created", message: recordId ? `${recordId} was updated successfully.` : `${result.data.id} was saved successfully.` });
     setSummaryLoading(true);
     setSummaryError(false);
     setPage(1);
@@ -549,7 +566,7 @@ export default function JobCardsPage() {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("view"); params.delete("print");
     router.replace(`${pathname}${params.size ? `?${params}` : ""}`, { scroll: false });
-    const row: JobCardListItem = { id: viewId ?? printId ?? "", jobCardPerson: "", companyName: "", cardDate: "", status: "Pending", dcNumber: "", invoiceNumber: "" };
+    const row: JobCardListItem = { id: viewId ?? printId ?? "", jobCardPerson: "", companyName: "", issuerCompanyName: "Victoria Apparel", issuerCompanyCode: "VA", cardDate: "", status: "Pending", dcNumber: "", invoiceNumber: "", poNumber: "", poQuantity: null };
     const timer = window.setTimeout(() => {
       if (viewId) void viewCard(row);
       if (printId) void downloadIndividual(row);
@@ -624,12 +641,12 @@ export default function JobCardsPage() {
       <div className="jc-table-scroll">
         <table className="jc-table">
           <thead><tr>
-            <th>{sortButton("Job Card No.", "id")}</th><th>{sortButton("Job Card Person", "jobCardPerson")}</th><th>{sortButton("Company Name", "companyName")}</th><th>{sortButton("Job Card Date", "cardDate")}</th>
-            <th>{sortButton("DC Number", "dcNumber")}</th><th>{sortButton("Invoice Number", "invoiceNumber")}</th><th>{sortButton("Status", "status")}</th><th>Actions</th>
+            <th>{sortButton("Job Card No.", "id")}</th><th>{sortButton("Job Card Person", "jobCardPerson")}</th><th>{sortButton("Company", "issuerCompanyName")}</th><th>{sortButton("Client Company", "companyName")}</th><th>{sortButton("Job Card Date", "cardDate")}</th>
+            <th>{sortButton("Status", "status")}</th><th>Actions</th>
           </tr></thead>
           <tbody>{cards.map((card) => <tr key={card.id}>
-            <td><b className="jc-number">{card.id}</b></td><td>{card.jobCardPerson || "—"}</td><td>{card.companyName || "—"}</td><td>{formatCardDate(card.cardDate)}</td>
-            <td>{card.dcNumber || "—"}</td><td>{card.invoiceNumber || "—"}</td><td><span className={`jc-status status-${card.status.toLowerCase().replaceAll(" ", "-")}`}>{card.status}</span></td>
+            <td><b className="jc-number">{card.id}</b></td><td>{card.jobCardPerson || "—"}</td><td>{card.issuerCompanyName} ({card.issuerCompanyCode})</td><td>{card.companyName || "—"}</td><td>{formatCardDate(card.cardDate)}</td>
+            <td><span className={`jc-status status-${card.status.toLowerCase().replaceAll(" ", "-")}`}>{card.status}</span></td>
             <td><ActionButtons label={card.id} onView={() => void viewCard(card)} onDownload={() => void downloadIndividual(card)} onEdit={() => void editCard(card)} onDelete={() => void removeCard(card)} /></td>
           </tr>)}</tbody>
         </table>

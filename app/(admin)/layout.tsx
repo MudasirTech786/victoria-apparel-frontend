@@ -2,7 +2,6 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import DashboardShell from "@/components/layout/DashboardShell";
-import DashboardWelcome from "@/components/dashboard/DashboardWelcome";
 
 type AdminUser = { id: number; name: string; email: string };
 
@@ -32,5 +31,5 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     redirect("/");
   }
 
-  return <DashboardShell user={user} dashboardContent={<DashboardWelcome name={user.name} />}>{children}</DashboardShell>;
+  return <DashboardShell user={user}>{children}</DashboardShell>;
 }

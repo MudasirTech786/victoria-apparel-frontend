@@ -15,7 +15,7 @@ function initials(name: string) {
   return name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "VA";
 }
 
-export default function DashboardShell({ user, children, dashboardContent }: { user: AdminUser; children: ReactNode; dashboardContent: ReactNode }) {
+export default function DashboardShell({ user, children }: { user: AdminUser; children: ReactNode; dashboardContent?: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(true);
@@ -92,7 +92,7 @@ export default function DashboardShell({ user, children, dashboardContent }: { u
           </div>
         </div>
       </header>
-      {pathname === "/dashboard" ? dashboardContent : children}
+      {children}
     </div>
   </div>;
 }
