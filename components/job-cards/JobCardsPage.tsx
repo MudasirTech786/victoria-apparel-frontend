@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Plus, Printer, Search, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Plus, Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import { useFeedback } from "@/components/feedback/FeedbackProvider";
 import ActionButtons from "./ActionButtons";
+import CalendarDatePicker from "@/components/inputs/CalendarDatePicker";
 
 const JOB_SEARCH_EVENT = "victoria:job-card-search";
 const presses = ["Solna", "Rota", "GTO", "GTO-52"] as const;
@@ -34,9 +35,16 @@ type CardInfo = {
   cardSize: string;
   tagQuantity: number;
   labelQuantity: number;
-  sheetQuantity: number;
+  sheetQuantity: string;
   cuttingSize: string;
   cuttingSizeQuantity: number;
+  paperLabel: string;
+  satinLabel: string;
+  puPatch: string;
+  tissuePaper: string;
+  inLayCard: string;
+  hangTag: string;
+  thermelSticker: string;
   lamination: string;
   machineMan: string;
   press: Press;
@@ -48,6 +56,8 @@ type CardInfo = {
   die: boolean;
   dieCutting: boolean;
   paperCutting: boolean;
+  ultrasonicCutting: boolean;
+  leatherStamping: boolean;
   eyelet: boolean;
   cord: boolean;
   foil: boolean;
@@ -73,6 +83,8 @@ const operations = [
   { key: "die", label: "Die" },
   { key: "dieCutting", label: "Die Cutting" },
   { key: "paperCutting", label: "Paper Cutting" },
+  { key: "ultrasonicCutting", label: "Ultrasonic Cutting" },
+  { key: "leatherStamping", label: "Leather Stamping" },
   { key: "eyelet", label: "Eyelet" },
   { key: "cord", label: "Cord" },
   { key: "foil", label: "Foil" },
@@ -84,7 +96,7 @@ function karachiDateValue(date = new Date()) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-const emptyForm: CardForm = { jobCardPersonId: null, jobCardPerson: "", companyName: "", issuerCompanyName: "", issuerCompanyCode: "", cardDate: "", paper: "", gsm: "", cardSize: "", tagQuantity: 0, labelQuantity: 0, sheetQuantity: 1, cuttingSize: "", cuttingSizeQuantity: 0, lamination: "", machineMan: "", press: "", color: "", varnish: false, screenPrinting: false, uv: false, pasting: false, die: false, dieCutting: false, paperCutting: false, eyelet: false, cord: false, foil: false, emboss: false, status: "Pending", dcNumber: "", dcQuantity: 0, invoiceNumber: "", invoiceQuantity: 0, poNumber: "", poQuantity: null, remarks: "" };
+const emptyForm: CardForm = { jobCardPersonId: null, jobCardPerson: "", companyName: "", issuerCompanyName: "", issuerCompanyCode: "", cardDate: "", paper: "", gsm: "", cardSize: "", tagQuantity: 0, labelQuantity: 0, sheetQuantity: "1", cuttingSize: "", cuttingSizeQuantity: 0, paperLabel: "", satinLabel: "", puPatch: "", tissuePaper: "", inLayCard: "", hangTag: "", thermelSticker: "", lamination: "", machineMan: "", press: "", color: "", varnish: false, screenPrinting: false, uv: false, pasting: false, die: false, dieCutting: false, paperCutting: false, ultrasonicCutting: false, leatherStamping: false, eyelet: false, cord: false, foil: false, emboss: false, status: "Pending", dcNumber: "", dcQuantity: 0, invoiceNumber: "", invoiceQuantity: 0, poNumber: "", poQuantity: null, remarks: "" };
 const formatQuantity = (value: number) => new Intl.NumberFormat("en").format(value);
 const formatCardDate = (value: string) => {
   const [year, month, day] = value.split("-");
@@ -153,19 +165,22 @@ function printableText(value: string) {
 
 function jobCardMarkup(card: CardInfo, dateText: (value: string) => string) {
   const text = (value: string | number | null) => printableText(value === null || value === "" ? "\u2014" : String(value));
-  const field = (label: string, value: string | number | null) => `<div class="doc-field"><span>${printableText(label)}</span><b>${text(value)}</b></div>`;
+  const field = (label: string, value: string | number | null) => `<div class="doc-field${label === "Job No." ? " doc-job-number" : ""}"><span>${printableText(label)}</span><b>${text(value)}</b></div>`;
   const press = (name: Exclude<Press, "">) => `<div class="doc-press-option${card.press === name ? " selected" : ""}">${card.press === name ? `<i class="doc-press-check">&#10003;</i>` : ""}<span>${name}</span></div>`;
-  const finish = (operation: typeof operations[number]) => `<div class="doc-finish-row${card[operation.key] ? " is-selected" : ""}"><strong>${printableText(operation.label)}</strong><span><i class="doc-check${card[operation.key] ? " checked" : ""}"></i>Yes</span><span><i class="doc-check${!card[operation.key] ? " checked" : ""}"></i>No</span></div>`;
-  const finishing = (keys: string[]) => keys.map((key) => finish(operations.find((operation) => operation.key === key)!)).join("");
-  return `<article class="jc-document">
+  const finish = (operation: typeof operations[number]) => `<div class="doc-finish-row is-selected"><strong>${printableText(operation.label)}</strong><span><i class="doc-check checked"></i>Yes</span></div>`;
+  const selectedFinishing = operations.filter((operation) => card[operation.key]);
+  const finishingColumn = (items: typeof selectedFinishing) => items.map(finish).join("");
+  const finishingLeft = selectedFinishing.slice(0, Math.ceil(selectedFinishing.length / 2));
+  const finishingRight = selectedFinishing.slice(Math.ceil(selectedFinishing.length / 2));
+  return `<article class="jc-document${selectedFinishing.length >= 2 ? " compact-finishing" : ""}">
     <header class="doc-header">
       <div class="doc-brand"><img class="doc-logo" src="/images/logo.png" alt=""><strong>${text(card.issuerCompanyName)} (${text(card.issuerCompanyCode)})</strong><small>TAGS&nbsp;&middot;&nbsp;CARDS&nbsp;&middot;&nbsp;PRINTING</small><div class="doc-badge"><strong>JOB CARD</strong><span>${printableText(card.status)}</span></div></div>
       <aside class="doc-dispatch"><h2>DISPATCH &amp; BILLING</h2><div class="doc-dispatch-row"><strong>DC Number</strong><b>${text(card.dcNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.dcQuantity))}</b></div><div class="doc-dispatch-row"><strong>Invoice Number</strong><b>${text(card.invoiceNumber)}</b><span>Qty</span><b>${text(formatQuantity(card.invoiceQuantity))}</b></div><div class="doc-dispatch-row"><strong>PO Number</strong><b>${text(card.poNumber)}</b><span>Qty</span><b>${text(card.poQuantity === null ? null : formatQuantity(card.poQuantity))}</b></div><div class="doc-dispatch-remarks"><strong>Remarks</strong><i></i><i></i></div></aside>
     </header>
     <section class="doc-section"><h2>DETAILS</h2><div class="doc-two-col">${field("Job No.", card.id)}${field("Date", dateText(card.cardDate))}${field("Client", card.companyName)}${field("Job Card Person", card.jobCardPerson)}</div></section>
-    <section class="doc-section"><h2>MATERIAL &amp; SIZE</h2><div class="doc-two-col">${field("Card / Paper", card.paper)}${field("GSM", card.gsm)}${field("Card Size", card.cardSize)}${field("Tag Quantity", formatQuantity(card.tagQuantity))}${field("Label Quantity", formatQuantity(card.labelQuantity))}${field("Sheet Quantity", formatQuantity(card.sheetQuantity))}${field("Cutting Size", card.cuttingSize)}${field("Cutting Size Quantity", formatQuantity(card.cuttingSizeQuantity))}</div></section>
+    <section class="doc-section"><h2>MATERIAL &amp; SIZE</h2><div class="doc-two-col">${field("Card / Paper", card.paper)}${field("GSM", card.gsm)}${field("Card Size", card.cardSize)}${field("Tag Quantity", formatQuantity(card.tagQuantity))}${field("Label Quantity", formatQuantity(card.labelQuantity))}${field("Sheet Quantity", card.sheetQuantity)}${field("Cutting Size", card.cuttingSize)}${field("Cutting Size Quantity", formatQuantity(card.cuttingSizeQuantity))}${field("Paper Label", card.paperLabel)}${field("Satin Label", card.satinLabel)}${field("PU Patch", card.puPatch)}${field("Tissue Paper", card.tissuePaper)}${field("In Lay Card", card.inLayCard)}${field("Hang Tag", card.hangTag)}${field("Thermel Sticker", card.thermelSticker)}</div></section>
     <section class="doc-section"><h2>PRINTING</h2><div class="doc-press-options">${press("Solna")}${press("Rota")}${press("GTO")}${press("GTO-52")}</div><div class="doc-two-col doc-print-fields">${field("Color", card.color)}${field("Lamination", card.lamination)}${field("Machine Man", card.machineMan)}<span></span></div></section>
-    <section class="doc-section"><h2>FINISHING</h2><div class="doc-finishing"><div>${finishing(["varnish", "screenPrinting", "uv", "eyelet", "foil", "paperCutting"])}</div><div>${finishing(["pasting", "die", "dieCutting", "cord", "emboss"])}</div></div></section>
+    <section class="doc-section"><h2>FINISHING</h2>${selectedFinishing.length ? `<div class="doc-finishing${selectedFinishing.length >= 2 ? " compact" : ""}"><div>${finishingColumn(finishingLeft)}</div><div>${finishingColumn(finishingRight)}</div></div>` : `<p class="doc-no-finishing">No finishing operations selected</p>`}</section>
     <section class="doc-remarks"><h2>REMARKS</h2><p>${printableText(card.remarks || "\u2014")}</p></section>
     <footer class="doc-signatures"><div><i></i><b>Prepared By</b></div><div><i></i><b>Checked By</b></div><div><i></i><b>Approved By</b></div></footer>
   </article>`;
@@ -197,13 +212,17 @@ html,body{margin:0;padding:0;background:#fffdf9}
 .doc-field:after{grid-column:2;grid-row:1;border-bottom:.2mm dotted #c8b994;content:""}
 .doc-field span{grid-column:1;grid-row:1;color:#65545a;font-size:3.55mm;white-space:nowrap}
 .doc-field b{grid-column:3;grid-row:1;color:#302328;font-size:3.7mm;font-weight:700;text-align:right;overflow-wrap:anywhere}
+.doc-job-number{padding:.8mm 1.5mm;border: .3mm solid #b99a5a;background:#faf4e8}.doc-job-number span{color:#702234;font-weight:700}.doc-job-number b{color:#702234;font-size:4.8mm;font-weight:800;letter-spacing:.15mm}
 .doc-press-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2.5mm;margin:1.5mm 0 2.3mm}
 .doc-press-option{min-height:10mm;display:flex;align-items:center;justify-content:center;gap:1mm;border:.25mm solid #cdbb91;color:#69565a;font-size:3.8mm;font-weight:700;text-align:center}
 .doc-press-option.selected{border-color:#702234;background:#702234;color:#fff;font-weight:700}
 .doc-press-check{font-style:normal;font-size:3.7mm;line-height:1}
 .doc-print-fields{row-gap:.3mm}
 .doc-finishing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4mm}
-.doc-finish-row{min-height:8.3mm;display:grid;grid-template-columns:minmax(0,1fr) 15mm 15mm;align-items:center;column-gap:.7mm;padding:0 1mm;border-bottom:.25mm solid #ddcfb4;color:#65545a;font-size:3.45mm;line-height:1.2}
+.doc-finish-row{min-height:8.3mm;display:grid;grid-template-columns:minmax(0,1fr) 15mm;align-items:center;column-gap:.7mm;padding:0 1mm;border-bottom:.25mm solid #ddcfb4;color:#65545a;font-size:3.45mm;line-height:1.2}
+.doc-no-finishing{margin:2mm 0 0;padding:2mm;border:.25mm dashed #cbbca4;color:#74636a;font-size:3.5mm}
+.doc-finish-row strong,.doc-finish-row>span{white-space:nowrap}.doc-finishing.compact .doc-finish-row{min-height:6mm;font-size:2.9mm;line-height:1.05}.doc-finishing.compact .doc-finish-row strong{font-size:3mm}.doc-finishing.compact .doc-finish-row>span{font-size:2.8mm}.doc-finishing.compact .doc-check{width:3.5mm;height:3.5mm}.doc-finishing.compact .doc-check.checked:after{font-size:2.7mm}
+.jc-document.compact-finishing .doc-section{margin-top:2.5mm}.jc-document.compact-finishing .doc-field{min-height:7.2mm}.jc-document.compact-finishing .doc-press-option{min-height:8mm}.jc-document.compact-finishing .doc-remarks{min-height:15mm;margin-top:2.5mm;padding:2mm 2.5mm}.jc-document.compact-finishing .doc-remarks p{margin-top:1.5mm;font-size:4mm}.jc-document.compact-finishing .doc-signatures{padding-top:5mm}.jc-document.compact-finishing .doc-signatures i{height:5mm}.jc-document.compact-finishing .doc-signatures b{font-size:3mm}
 .doc-finish-row strong{font-size:3.6mm;font-weight:500}.doc-finish-row>span{display:flex;align-items:center;gap:1mm;white-space:nowrap}.doc-check{width:4.4mm;height:4.4mm;display:inline-flex;align-items:center;justify-content:center;border:.28mm solid #702234;flex:none}.doc-check.checked{background:#702234}.doc-check.checked:after{content:"\\2713";color:#fff;font-size:3.3mm;font-weight:700;line-height:1}.doc-finish-row.is-selected{padding-right:1mm;padding-left:1mm;background:#702234;color:#fff}.doc-finish-row.is-selected .doc-check{border-color:#fff;background:#fff}.doc-finish-row.is-selected .doc-check.checked:after{color:#702234}
 .doc-remarks{min-height:22mm;flex:none;margin-top:4mm;padding:2.8mm 3mm;border:.3mm solid #b99a5a;background:#faf4e4;break-inside:avoid;page-break-inside:avoid}
 .doc-remarks h2{margin:0;color:#94743a;font-size:3.3mm;line-height:1.2;letter-spacing:.8mm}.doc-remarks p{margin:2.5mm 0 0;color:#302328;font-family:Georgia,"Times New Roman",serif;font-size:4.8mm;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -235,7 +254,7 @@ type FieldOptions = { wide?: boolean; value?: string | number | boolean | null; 
 const apiFieldNames: Record<string, string> = {
   job_card_person_id: "jobCardPersonId", card_date: "cardDate", company_name: "companyName", issuer_company_code: "issuerCompanyCode",
   card_size: "cardSize", tag_quantity: "tagQuantity", label_quantity: "labelQuantity", sheet_quantity: "sheetQuantity",
-  cutting_size: "cuttingSize", cutting_size_quantity: "cuttingSizeQuantity", paper_cutting: "paperCutting", machine_man: "machineMan", dc_number: "dcNumber",
+  cutting_size: "cuttingSize", cutting_size_quantity: "cuttingSizeQuantity", paper_label: "paperLabel", satin_label: "satinLabel", pu_patch: "puPatch", tissue_paper: "tissuePaper", in_lay_card: "inLayCard", hang_tag: "hangTag", thermel_sticker: "thermelSticker", paper_cutting: "paperCutting", ultrasonic_cutting: "ultrasonicCutting", leather_stamping: "leatherStamping", machine_man: "machineMan", dc_number: "dcNumber",
   dc_quantity: "dcQuantity", invoice_number: "invoiceNumber", invoice_quantity: "invoiceQuantity",
 };
 
@@ -305,13 +324,13 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
     if (!form.cardSize.trim()) next.cardSize = "Enter the finished card size.";
     if (!Number.isFinite(form.tagQuantity) || form.tagQuantity < 0) next.tagQuantity = "Enter a valid tag quantity.";
     if (!Number.isFinite(form.labelQuantity) || form.labelQuantity < 0) next.labelQuantity = "Enter a valid label quantity.";
-    if (!Number.isFinite(form.sheetQuantity) || form.sheetQuantity < 1) next.sheetQuantity = "Enter a sheet quantity of at least 1.";
+    if (!form.sheetQuantity.trim()) next.sheetQuantity = "Enter the sheet quantity or sheet details.";
     if (!Number.isFinite(form.cuttingSizeQuantity) || form.cuttingSizeQuantity < 0) next.cuttingSizeQuantity = "Enter a valid cutting size quantity.";
     setErrors(next);
     if (Object.keys(next).length) return;
     setLoading(true);
     try {
-      await onSave({ ...form, jobCardPerson: form.jobCardPerson.trim(), companyName: form.companyName.trim(), paper: form.paper.trim(), cardSize: form.cardSize.trim(), sheetQuantity: Number(form.sheetQuantity) }, card?.id);
+      await onSave({ ...form, jobCardPerson: form.jobCardPerson.trim(), companyName: form.companyName.trim(), paper: form.paper.trim(), cardSize: form.cardSize.trim(), sheetQuantity: form.sheetQuantity.trim() }, card?.id);
       onClose();
     } catch (cause) {
       const fieldErrors: Record<string, string> = {};
@@ -366,9 +385,16 @@ function JobCardModal({ mode, card, people, onClose, onSave }: {
             {field("Card Size", "cardSize", <input className="jc-card-input" value={form.cardSize} onChange={(event) => change("cardSize", event.target.value)} aria-label="Card Size" placeholder={"e.g. 2.3 \u00D7 3.6 in"} aria-invalid={!!errors.cardSize}/>, { value: form.cardSize })}
             {field("Tag Qty", "tagQuantity", <input className="jc-card-input" type="number" min="0" value={form.tagQuantity} onChange={(event) => change("tagQuantity", Number(event.target.value))} aria-label="Tag Qty" aria-invalid={!!errors.tagQuantity}/>)}
             {field("Label Quantity", "labelQuantity", <input className="jc-card-input" type="number" min="0" value={form.labelQuantity} onChange={(event) => change("labelQuantity", Number(event.target.value))} aria-label="Label Quantity" aria-invalid={!!errors.labelQuantity}/>)}
-            {field("Sheet Qty", "sheetQuantity", <input className="jc-card-input" type="number" min="1" value={form.sheetQuantity} onChange={(event) => change("sheetQuantity", Number(event.target.value))} aria-label="Sheet Qty" aria-invalid={!!errors.sheetQuantity}/>)}
+            {field("Sheet Qty", "sheetQuantity", <input className="jc-card-input" type="text" value={form.sheetQuantity} onChange={(event) => change("sheetQuantity", event.target.value)} aria-label="Sheet Qty" placeholder="Quantity or notes" aria-invalid={!!errors.sheetQuantity}/>)}
             {field("Cutting Size", "cuttingSize", <input className="jc-card-input" value={form.cuttingSize} onChange={(event) => change("cuttingSize", event.target.value)} aria-label="Cutting Size" placeholder="Cut sheet size"/>, { wide: true })}
             {field("Cutting Size Quantity", "cuttingSizeQuantity", <input className="jc-card-input" type="number" min="0" value={form.cuttingSizeQuantity} onChange={(event) => change("cuttingSizeQuantity", Number(event.target.value))} aria-label="Cutting Size Quantity" aria-invalid={!!errors.cuttingSizeQuantity}/>)}
+            {field("Paper Label", "paperLabel", <input className="jc-card-input" value={form.paperLabel} onChange={(event) => change("paperLabel", event.target.value)} aria-label="Paper Label" placeholder="Optional material details"/>)}
+            {field("Satin Label", "satinLabel", <input className="jc-card-input" value={form.satinLabel} onChange={(event) => change("satinLabel", event.target.value)} aria-label="Satin Label" placeholder="Optional material details"/>)}
+            {field("PU Patch", "puPatch", <input className="jc-card-input" value={form.puPatch} onChange={(event) => change("puPatch", event.target.value)} aria-label="PU Patch" placeholder="Optional material details"/>)}
+            {field("Tissue Paper", "tissuePaper", <input className="jc-card-input" value={form.tissuePaper} onChange={(event) => change("tissuePaper", event.target.value)} aria-label="Tissue Paper" placeholder="Optional material details"/>)}
+            {field("In Lay Card", "inLayCard", <input className="jc-card-input" value={form.inLayCard} onChange={(event) => change("inLayCard", event.target.value)} aria-label="In Lay Card" placeholder="Optional material details"/>)}
+            {field("Hang Tag", "hangTag", <input className="jc-card-input" value={form.hangTag} onChange={(event) => change("hangTag", event.target.value)} aria-label="Hang Tag" placeholder="Optional material details"/>)}
+            {field("Thermel Sticker", "thermelSticker", <input className="jc-card-input" value={form.thermelSticker} onChange={(event) => change("thermelSticker", event.target.value)} aria-label="Thermel Sticker" placeholder="Optional material details"/>)}
           </>)}
           {section(3, "Printing", <>
             {field("Press Type", "press", <div className="jc-press-options" role="radiogroup" aria-label="Press Type">{presses.map((press) => <label className="jc-press-option" key={press}><input type="radio" name="job-card-press" value={press} checked={form.press === press} onChange={() => change("press", press)}/><span>{press}</span></label>)}</div>, { wide: true, value: form.press })}
@@ -402,7 +428,7 @@ export default function JobCardsPage() {
   const { confirm, toast } = useFeedback();
   const [cards, setCards] = useState<JobCardListItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState({ total: 0, pending: 0, completed: 0 });
+  const [summary, setSummary] = useState({ total: 0, inProgress: 0, completed: 0 });
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState(false);
   const [pageCount, setPageCount] = useState(1);
@@ -415,6 +441,7 @@ export default function JobCardsPage() {
   const [statusFilter, setStatusFilter] = useState("All statuses");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("cardDate");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -455,17 +482,17 @@ export default function JobCardsPage() {
     async function loadSummary() {
       try {
         const base = new URLSearchParams({ per_page: "1" });
-        const pending = new URLSearchParams({ per_page: "1", status: "Pending" });
+        const inProgress = new URLSearchParams({ per_page: "1", status: "In Progress" });
         const completed = new URLSearchParams({ per_page: "1", status: "Completed" });
-        const [allResult, pendingResult, completedResult] = await Promise.all([
+        const [allResult, inProgressResult, completedResult] = await Promise.all([
           jobCardRequest<JobCardPageResponse>(`/job-cards?${base}`),
-          jobCardRequest<JobCardPageResponse>(`/job-cards?${pending}`),
+          jobCardRequest<JobCardPageResponse>(`/job-cards?${inProgress}`),
           jobCardRequest<JobCardPageResponse>(`/job-cards?${completed}`),
         ]);
         if (current) {
           setSummary({
             total: allResult.meta.total,
-            pending: pendingResult.meta.total,
+            inProgress: inProgressResult.meta.total,
             completed: completedResult.meta.total,
           });
           setSummaryError(false);
@@ -626,18 +653,22 @@ export default function JobCardsPage() {
     {loadError && <div className="jc-demo-banner" role="alert"><span className="jc-demo-dot"/><p><b>Could not load job cards.</b> {loadError}</p><button className="jc-clear-button" type="button" onClick={() => setReload((current) => current + 1)}>Retry</button></div>}
     <section className="jc-summary-grid" aria-label="Job card totals">
       <article className="jc-summary-card"><span>Total</span><strong>{summaryError ? "—" : summaryLoading ? "…" : summary.total}</strong></article>
-      <article className="jc-summary-card"><span>Pending</span><strong>{summaryError ? "—" : summaryLoading ? "…" : summary.pending}</strong></article>
+      <article className="jc-summary-card"><span>In Progress</span><strong>{summaryError ? "—" : summaryLoading ? "…" : summary.inProgress}</strong></article>
       <article className="jc-summary-card"><span>Completed</span><strong>{summaryError ? "—" : summaryLoading ? "…" : summary.completed}</strong></article>
     </section>
     <section className="jc-table-panel">
       <div className="jc-filters jc-toolbar">
         <label className="jc-search"><Search size={15}/><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search card information" aria-label="Search card information"/>{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</label>
         <label className="jc-select-wrap"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option>All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select><ChevronDown size={14}/></label>
-        <button className="jc-clear-button" type="button" onClick={clearSearch}>Clear filters</button>
-        <label className="jc-period-date"><span>From</span><input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} aria-label="Start date"/></label>
-        <label className="jc-period-date"><span>To</span><input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} aria-label="End date"/></label>
-        <button className="jc-button jc-button-primary jc-period-download" type="button" title="Exports all job cards in the date range" aria-label="Download all job cards in the selected date range as PDF" disabled={!dateFrom || !dateTo || dateFrom > dateTo || loading} onClick={downloadPeriodCards}><Download size={15}/>Download PDF</button>
+        <button className={`jc-filter-toggle${filtersOpen ? " active" : ""}`} type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}><SlidersHorizontal size={14}/><span>Filters</span>{(dateFrom || dateTo) && <i/>}<ChevronDown size={13}/></button>
       </div>
+      {filtersOpen && <div className="jc-advanced-filters" aria-label="Advanced date filters">
+        <div className="jc-advanced-copy"><span>DATE RANGE</span><small>Filter Job Cards or export a period</small></div>
+        <CalendarDatePicker label="From" value={dateFrom} max={dateTo || undefined} onChange={setDateFrom}/>
+        <CalendarDatePicker label="To" value={dateTo} min={dateFrom || undefined} onChange={setDateTo}/>
+        <button className="jc-clear-button" type="button" onClick={clearSearch}>Clear all</button>
+        <button className="jc-button jc-button-primary jc-period-download" type="button" title="Exports all job cards in the date range" aria-label="Download all job cards in the selected date range as PDF" disabled={!dateFrom || !dateTo || dateFrom > dateTo || loading} onClick={downloadPeriodCards}><Download size={15}/>Download PDF</button>
+      </div>}
       <div className="jc-table-scroll">
         <table className="jc-table">
           <thead><tr>

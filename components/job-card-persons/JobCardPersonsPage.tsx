@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { useFeedback } from "@/components/feedback/FeedbackProvider";
 import ActionButtons from "@/components/job-cards/ActionButtons";
 
@@ -37,6 +37,7 @@ export default function JobCardPersonsPage() {
   const [people, setPeople] = useState<Person[]>([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [total, setTotal] = useState(0);
@@ -87,7 +88,8 @@ export default function JobCardPersonsPage() {
     <div className="job-page-heading"><div><span className="jc-kicker">VICTORIA APPAREL</span><h1>Job Card Persons</h1><p>Manage the people assigned to job cards</p></div><button type="button" className="jc-button jc-button-primary" onClick={() => setEditor("new")}><Plus size={17}/>Add Person</button></div>
     {error && <div className="jc-demo-banner" role="alert"><span className="jc-demo-dot"/><p><b>Could not load people.</b> {error}</p><button className="jc-clear-button" type="button" onClick={() => setReload((value) => value + 1)}>Retry</button></div>}
     <section className="jc-table-panel">
-      <div className="jc-filters jc-toolbar"><label className="jc-search"><Search size={15}/><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search by name" aria-label="Search Job Card Persons"/>{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</label><label className="jc-select-wrap"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">All people</option><option value="active">Active</option><option value="inactive">Inactive</option></select><ChevronDown size={14}/></label></div>
+      <div className="jc-filters jc-toolbar person-toolbar"><label className="jc-search"><Search size={15}/><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search by name" aria-label="Search Job Card Persons"/>{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</label><button className={`jc-filter-toggle${filtersOpen ? " active" : ""}`} type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}><SlidersHorizontal size={14}/><span>Filters</span>{status !== "all" && <i/>}<ChevronDown size={13}/></button></div>
+      {filtersOpen && <div className="jc-advanced-filters person-advanced-filters"><div className="jc-advanced-copy"><span>DIRECTORY FILTERS</span><small>Choose which people to show</small></div><label className="jc-select-wrap"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">All people</option><option value="active">Active</option><option value="inactive">Inactive</option></select><ChevronDown size={14}/></label><button className="jc-clear-button" type="button" onClick={() => { setSearch(""); setStatus("all"); setPage(1); }}>Clear all</button></div>}
       <div className="jc-table-scroll"><table className="jc-table person-table"><thead><tr><th>Person Name</th><th>Status</th><th>Job Cards</th><th>Actions</th></tr></thead><tbody>{people.map((person) => <tr key={person.id}><td><Link className="jc-number" href={`/job-card-persons/${person.id}`}>{person.name}</Link></td><td><span className={`jc-status ${person.status === "active" ? "status-completed" : "status-on-hold"}`}>{person.status === "active" ? "Active" : "Inactive"}</span></td><td>{person.jobCardCount}</td><td><ActionButtons label={person.name} onView={() => router.push(`/job-card-persons/${person.id}`)} onStatus={() => void changeStatus(person)} statusLabel={person.status === "active" ? "Deactivate" : "Activate"} onEdit={() => setEditor(person)} onDelete={() => void deletePerson(person)} /></td></tr>)}</tbody></table>{!loading && !people.length && <div className="jc-empty"><Search size={21}/><b>{search ? "No people match your search." : "No Job Card Persons found."}</b></div>}{loading && <div className="jc-empty" role="status"><span className="jc-spinner"/>Loading people…</div>}</div>
       <footer className="jc-table-footer"><span>Showing <b>{total ? (page - 1) * 15 + 1 : 0}–{Math.min(page * 15, total)}</b> of <b>{total}</b> people</span><div className="jc-pagination"><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="Previous page"><ChevronLeft size={15}/></button><span>Page <b>{page}</b> of <b>{pageCount}</b></span><button type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)} aria-label="Next page"><ChevronRight size={15}/></button></div></footer>
     </section>
